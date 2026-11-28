@@ -1,10 +1,12 @@
+# https://registry.terraform.io/providers/hashicorp/google/latest
+
 terraform {
-    required_version = ">= 1.5.0"
+    required_version = ">= 1.17.2"
 
     required_providers {
         google = {
             source = "hashicorp/google"
-            version = "~> 6.0"
+            version = "8.12.0"
         }
     }
 }
@@ -94,14 +96,14 @@ resource "google_secret_manager_secret_iam_member" "vm_secret_access" {
 
 resource "google_compute_disk" "db_disk" {
     name = "ai-tutor-db-disk"
-    type = "pd_balanced"
+    type = "pd-balanced"
     zone = var.zone
     size = 20
 }
 
 resource "google_compute_disk" "models_disk" {
     name = "ai-tutor-models-disk"
-    type = "pd_balanced"
+    type = "pd-balanced"
     zone = var.zone
     size = 20
 }
@@ -116,7 +118,7 @@ resource "google_compute_instance" "ai_tutor_vm" {
         initialize_params {
             image = "debian-cloud/debian-12"
             size = 30
-            type = "pd_balanced"
+            type = "pd-balanced"
         }
     }
 
@@ -141,7 +143,7 @@ resource "google_compute_instance" "ai_tutor_vm" {
     }
 
     metadata_startup_script = templatefile("${path.module}/start.sh", {
-        repo_url = var.repo-url
+        repo_url = var.repo_url
         project_id = var.project_id
         db_secret_id = google_secret_manager_secret.db_password.secret_id
         db_name = var.db_name

@@ -72,6 +72,16 @@ COP-3604-High Availability Containerized AI Application Deployment Project/nginx
 └── start.sh                # shell command to set $FLASK_SERVER_ADDR
 ```
 
+Terrafrom Deployment
+
+```bash
+COP-3604-High Availability Containerized AI Application Deployment Project/terrafrom/$ tree -F
+├── main.tf                 # Primary resource definitions
+├── outputs.tf              # print connection info to the CLI 
+├── variables.tf            # variable declarations
+└── start.sh                # setup script
+```
+
 ## Diagram
 
 Diagram of the system
@@ -157,16 +167,24 @@ erDiagram
     This project is using [UV](https://docs.astral.sh/uv/), it is 10-100 times faster that pip
     It also handles python versions, packages, and virtual environments.
 
-    Linux UV installation
+    Also Docker, Terraform, and CloudSDK is used for deploying to GCP
+
+    Linux installation
 
     ```bash
     curl -LsSf https://astral.sh/uv/install.sh | sh
+    curl -fsSL https://get.docker.com | sudo sh
+    curl https://sdk.cloud.google.com | bash
+    # https://developer.hashicorp.com/terraform/install
     ```
 
-    Windows UV installation
+    Windows installation
 
     ```bash
     winget install -e --id astral-sh.uv
+    winget install -e --id Docker.DockerDesktop --accept-source-agreements --accept-package-agreements
+    winget install -e --id Google.CloudSDK
+    winget install -e --id Hashicorp.Terraform
     ```
 
    ```bash
@@ -178,6 +196,7 @@ erDiagram
     uv sync # For a production environment without pytest, use uv sync --no-dev
     # run vscode command: "Python: Select Interpreter" and choose the .venv path
     cp .env.example .env # make sure to fill in the .env and don't leak it
+    gcloud init
    ```
 
 2. **Run the Python Flask app**
@@ -275,6 +294,22 @@ erDiagram
     ```bash
     docker compose up -d --build --scale flask-app=3
     ```
+
+7. **Terraform**
+
+  Useful commands
+
+  ```bash
+    gcloud auth application-default login
+    gcloud config set project PROJECT_ID
+    terraform -chdir=terraform init    # downloads the necessary plugins
+    terraform -chdir=terraform plan    # previews infrastructure changes without modifying real resources
+    terraform -chdir=terraform graph   # Generate a Graphviz graph of the steps in an operation
+    terraform -chdir=terraform apply   # executes the changes
+    terraform -chdir=terraform destroy # tears down everything
+    terraform -chdir=terraform console # interactive console
+    terraform -chdir=terraform refresh # updates the state of your infrastructure 
+  ```
 
 ## Contributers
 

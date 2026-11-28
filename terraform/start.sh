@@ -80,7 +80,7 @@ DB_NAME=${db_name}
 DB_USER=${db_user}
 DB_PASSWORD=$DB_PASSWORD
 FLASK_SERVER_ADDRESS=flask-app:5000
-LOCAL_AI_DEV=True
+LOCAL_AI_DEV=False
 EOF
 
 chmod 600 "$APP_DIR/.env"
