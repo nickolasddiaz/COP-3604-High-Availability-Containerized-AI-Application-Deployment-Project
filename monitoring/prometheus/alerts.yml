@@ -1,0 +1,35 @@
+groups:
+  - name: infrastructure_and_ai_alerts
+    rules:
+      - alert: ServiceDown
+        expr: up == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Target {{ $labels.job }} ({{ $labels.instance }}) is down"
+          description: "Prometheus has been unable to scrape {{ $labels.job }} at {{ $labels.instance }} for more than 30 seconds."
+
+      - alert: HighHTTPErrorRate
+        expr: >
+          100 * sum(rate(http_requests_total{status=~"5.."}[5m]))
+          / clamp_min(sum(rate(http_requests_total[5m])), 1e-6) > 5
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High 5xx error rate on Flask tier"
+          description: "5xx error rate exceeded 5% over the last 5 minutes."
+
+      - alert: LogicalVolumeDiskHigh
+        expr: >
+          100 * (1 - (
+            node_filesystem_avail_bytes{mountpoint=~"/|/data/db|/models"}
+            / node_filesystem_size_bytes{mountpoint=~"/|/data/db|/models"}
+          )) > 80
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Disk usage above 80% on {{ $labels.mountpoint }}"
+          description: "Mount {{ $labels.mountpoint }} is {{ printf \"%.1f\" $value }}% full."

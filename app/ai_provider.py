@@ -8,6 +8,8 @@ from app.types import chats
 from langchain_core.embeddings import Embeddings
 from langchain_openai import OpenAIEmbeddings
 from langchain_ollama import OllamaEmbeddings
+import time
+from app.metrics import AI_REQUEST_DURATION
 
 chatNameTemplate = ChatPromptTemplate(
     [
@@ -60,8 +62,9 @@ class AIProvider(ABC):
     """Abstract base class for AI inference providers."""
 
 
-    def __init__(self, client: BaseChatModel):
+    def __init__(self, client: BaseChatModel, model_name: str = "unknown"):
         self._client = client
+        self._model_name = model_name
         self._chatNameChain = chatNameTemplate | self._client
         self._mainPromptChain = mainPrompt | self._client
     
@@ -83,11 +86,21 @@ class AIProvider(ABC):
         history: list[tuple[Literal["user", "system"], str]] = [
             (chat["role"], chat["content"]) for chat in chat_history
         ]
-        response = self._mainPromptChain.invoke({
-            "history": history,
-            "user_input": prompt,
-        })
-        return str(response.content)
+        start = time.perf_counter()
+        status = "success"
+        try:
+            response = self._mainPromptChain.invoke({
+                "history": history,
+                "user_input": prompt,
+            })
+            return str(response.content)
+        except Exception:
+            status = "error"
+            raise
+        finally:
+            AI_REQUEST_DURATION.labels(model=self._model_name, 
+                                       status=status).observe(time.perf_counter() - start)
+              
     
 
 
@@ -105,7 +118,7 @@ class OpenRouterProvider(AIProvider):
                 "X-Title": "COP-3604 AI Tutor Project"
             }
         )
-        super().__init__(client)
+        super().__init__(client, model_name)
 
     def invoke(self, messages: list[BaseMessage]) -> str:
         response = self._client.invoke(messages)
@@ -120,7 +133,7 @@ class LocalOllamaProvider(AIProvider):
         #     model=model_name,
         #     base_url=base_url
         # )
-        super().__init__("client") # type: ignore
+        super().__init__("client", model_name) # type: ignore
 
     def invoke(self, messages: list[BaseMessage]) -> str:
         # response = self.client.invoke(messages)

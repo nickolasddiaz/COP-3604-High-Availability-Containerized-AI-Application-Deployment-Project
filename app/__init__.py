@@ -4,6 +4,7 @@ from flasgger import Swagger
 from config import DevelopmentConfig
 from werkzeug.exceptions import HTTPException
 import logging
+from app.metrics import init_metrics
 
 
 # Configure root logger to output to stdout/stderr
@@ -19,7 +20,7 @@ def create_app(config_class=DevelopmentConfig):
 
     app.config['SWAGGER'] = {
         'title': 'Tutor Chatbot',
-        'versino': '1.0.0',
+        'version': '1.0.0',
         'openapi': '3.0.3'
     }
 
@@ -29,6 +30,8 @@ def create_app(config_class=DevelopmentConfig):
     from app.blueprints.main import main_bp
     app.register_blueprint(main_bp)
 
+    init_metrics(app) #Register Prometheus metrics
+    
     # @app.errorhandler(Exception)
     # def handle_unexpected_error(error):
     #     if isinstance(e, HTTPException):
