@@ -1,5 +1,5 @@
-# Define database service
 services:
+  # Define database service
   database:
     image: pgvector/pgvector:pg19-trixie # pinned PostgreSQL DB with pgvector
     container_name: rag-database
@@ -29,26 +29,22 @@ services:
         limits:
           cpus: "1.0"
           memory: 2G
-    # develop:
-    #   watch:
-    #     - action: rebuild
-    #       path: requirements.txt # Rebuild if requirements.txt changes
 
   flask-app:
     container_name: flask-app
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: ./app/Dockerfile
     restart: unless-stopped
     env_file:
       - .env
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)\""]
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=5)\""]
       interval: 10s
       timeout: 5s
       retries: 5
     ports:
-      - "8000:8000"
+      - "8001:8001"
     networks:
       - app_net
       - backend_net
@@ -60,14 +56,15 @@ services:
         limits:
           cpus: "1.0"
           memory: 1G
+  
   nginx-proxy:
     build: nginx
-    restart: always
+    restart: unless-stopped
     container_name: nginx-proxy
     volumes:
       - ./nginx/default.conf:/tmp/default.conf
     environment:
-      - FLASK_SERVER_ADDR=flask-app:8000
+      - FLASK_SERVER_ADDR=flask-app:8001
     ports:
       - "80:80"
     networks:
@@ -86,35 +83,20 @@ services:
           cpus: "1.0"
           memory: 512M
 
-volumes:
-  rag_data:
-
-networks:
-  app_net:
-    driver: bridge
-  backend_net:
-    driver: bridge
-    internal: true
-
-rag-ingest:
-    container_name: rag-ingest
+  local-llm:
+    container_name: local-llm
     build:
       context: .
-      dockerfile: Dockerfile
-    command: ["python", "rag-database/ingest.py"]
-    restart: "no"
+      dockerfile: ./app/Dockerfile
+    restart: unless-stopped
     env_file:
       - .env
-    environment:
-      DB_HOST: database
-      DB_PORT: "5432"
-      PDF_DIR: /app/pdfs
-    volumes:
-      - ./pdfs:/app/pdfs:ro
+    ports:
+      - "11434:11434"
     networks:
-      - backend_net
+      - app_net
     depends_on:
-      database:
+      flask-app:
         condition: service_healthy
     deploy:
       resources:

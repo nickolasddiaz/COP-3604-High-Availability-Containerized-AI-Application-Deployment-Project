@@ -14,7 +14,7 @@ The primary objective of this team-based project is to architect, implement, and
 - **Prometheus + Grafana**: System monitoring and observability
 - **Python Flask**: Web framework in python for REST APIs
 - **Self Hosted LLM**: To be decided
-- **Docker**:
+- **Docker**: A single compose.yaml for many services
 - **Cloud Compute**: Google Compute Engine (GCE)
 - **Terraform**: Infrastructure as Code (IaC), Cloud Deployment
 - **Security**: Google VPC (with firewall rules), Secret Manager and IAM service accounts
@@ -50,15 +50,36 @@ COP-3604-High Availability Containerized AI Application Deployment Project/$ tre
 │   │    ├── 404.html       # Custom 404 error page
 │   │    ├── base.html      # Shared HTML layout used across pages
 │   │    └── index.html     # Home page template
+│   ├─── Dockerfile         # Dockerfile for the flask app
 │   ├── ai_provider.py      # code to handle the Langchain LLM logic
 │   ├── database.py         # Interface for the Postgress DB
 │   └── types.py            # Type definition file
-├── config.py               # Application configuration settings
-├── pyproject.toml          # Python dependencies for the app
 ├── tests/                  # Automated test suite for the application
 │   ├── conftest.py         # Shared pytest fixtures and setup
 │   └── test_main.py        # Tests for the main application behavior
+├── config.py               # Application configuration settings
+├── pyproject.toml          # Python dependencies for the app
 └── wsgi.py                 # WSGI entrypoint for running the app in production
+```
+
+NGINX Load Balancer
+
+```bash
+COP-3604-High Availability Containerized AI Application Deployment Project/nginx/$ tree -F
+├── default.conf            # App routing rules
+├── Dockerfile              # Dockerfile for the NGINX app
+├── nginx.conf              # primary configuration file
+└── start.sh                # shell command to set $FLASK_SERVER_ADDR
+```
+
+Terrafrom Deployment
+
+```bash
+COP-3604-High Availability Containerized AI Application Deployment Project/terrafrom/$ tree -F
+├── main.tf                 # Primary resource definitions
+├── outputs.tf              # print connection info to the CLI 
+├── variables.tf            # variable declarations
+└── start.sh                # setup script
 ```
 
 ## Diagram
@@ -108,23 +129,34 @@ Postgress database with pgvector
 
 ```mermaid
 erDiagram
-    chats ||--o{ chat_dialog : "contains (ON DELETE CASCADE)"
+    chats ||--o{ chat_dialog : "has messages (ON DELETE CASCADE)"
+    chats ||--o{ document_chunks : "scopes chunks (ON DELETE CASCADE)"
+    chat_dialog ||--o{ document_chunks : "uploads files for (ON DELETE CASCADE)"
 
     chats {
-        BIGSERIAL chat_id PK "NOT NULL"
-        TEXT chat_name "NOT NULL"
-        vector1536 embedding "NULLABLE, HNSW cosine index"
-        TIMESTAMPTZ created_at "NOT NULL, DEFAULT NOW()"
-        TIMESTAMPTZ updated_at "NOT NULL, DEFAULT NOW()"
+        BIGSERIAL chat_id PK
+        TEXT chat_name
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
     }
 
     chat_dialog {
-        BIGSERIAL chat_dialog_id PK "NOT NULL"
-        BIGINT chat_id FK "NOT NULL -> chats.chat_id"
-        TEXT role "NOT NULL, CHECK ('system', 'user')"
-        TEXT_ARRAY file_names "NOT NULL, DEFAULT '{}'"
-        TEXT message "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL, DEFAULT NOW()"
+        BIGSERIAL chat_dialog_id PK
+        BIGINT chat_id FK
+        TEXT role
+        TEXT[] file_names
+        TEXT message
+        TIMESTAMPTZ created_at
+    }
+
+    document_chunks {
+        BIGSERIAL chunk_id PK
+        BIGINT chat_id FK
+        BIGINT chat_dialog_id FK
+        TEXT source_file
+        INTEGER chunk_index
+        TEXT content
+        vector_768 embedding
     }
 ```
 
@@ -135,16 +167,24 @@ erDiagram
     This project is using [UV](https://docs.astral.sh/uv/), it is 10-100 times faster that pip
     It also handles python versions, packages, and virtual environments.
 
-    Linux UV installation
+    Also Docker, Terraform, and CloudSDK is used for deploying to GCP
+
+    Linux installation
 
     ```bash
     curl -LsSf https://astral.sh/uv/install.sh | sh
+    curl -fsSL https://get.docker.com | sudo sh
+    curl https://sdk.cloud.google.com | bash
+    # https://developer.hashicorp.com/terraform/install
     ```
 
-    Windows UV installation
+    Windows installation
 
     ```bash
     winget install -e --id astral-sh.uv
+    winget install -e --id Docker.DockerDesktop --accept-source-agreements --accept-package-agreements
+    winget install -e --id Google.CloudSDK
+    winget install -e --id Hashicorp.Terraform
     ```
 
    ```bash
@@ -156,9 +196,12 @@ erDiagram
     uv sync # For a production environment without pytest, use uv sync --no-dev
     # run vscode command: "Python: Select Interpreter" and choose the .venv path
     cp .env.example .env # make sure to fill in the .env and don't leak it
+    gcloud init
    ```
 
-2. **Run the Python app**
+2. **Run the Python Flask app**
+
+    It needs the .env set and the Postgress DB running
 
     Run Development Mode
 
@@ -220,13 +263,13 @@ erDiagram
     interactive shell
 
     ```bash
-      docker exec -it rag-database psql -U admin_user -d app_database # type \q to leave
+      docker exec -it rag-database psql -U admin_user -d mydatabase # type \q to leave
       docker exec -it rag-database bash # bash shell
     ```
 
 5. **Flask App Docker**
 
-    Run the entire app --build to prevent caching, port 8000
+    Run the entire app --build to prevent caching, port 8001
 
     ```bash
     docker compose up -d flask-app --build
@@ -238,18 +281,34 @@ erDiagram
     docker logs -n 50 flask-app
     ```
 
+6. **Nginx Load Balancer**
+
+    Run the entire app --build to prevent caching, port 80
+
+    ```bash
+    docker compose up -d nginx-proxy --build
+    ```
+
     Run the entire app with 3 flask containers being load balanced
 
     ```bash
     docker compose up -d --build --scale flask-app=3
     ```
 
-6. **Nginx Load Balancer**
+7. **Terraform**
 
-  Run the entire app --build to prevent caching, port 80
+  Useful commands
 
   ```bash
-  docker compose up -d nginx-proxy --build
+    gcloud auth application-default login
+    gcloud config set project PROJECT_ID
+    terraform -chdir=terraform init    # downloads the necessary plugins
+    terraform -chdir=terraform plan    # previews infrastructure changes without modifying real resources
+    terraform -chdir=terraform graph   # Generate a Graphviz graph of the steps in an operation
+    terraform -chdir=terraform apply   # executes the changes
+    terraform -chdir=terraform destroy # tears down everything
+    terraform -chdir=terraform console # interactive console
+    terraform -chdir=terraform refresh # updates the state of your infrastructure 
   ```
 
 ## Contributers

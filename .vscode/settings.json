@@ -5,6 +5,10 @@
     "**/.venv": true,
     "**/.pytest_cache": true,
     "uv.lock": true,
-    ".python-version":true
+    ".python-version":true,
+    "**/.terraform.lock.hcl":true,
+    "**/.terraform":true,
+    "**/terraform.tfstate.backup":true,
+    "**/terraform.tfstate":true,
   }
 }

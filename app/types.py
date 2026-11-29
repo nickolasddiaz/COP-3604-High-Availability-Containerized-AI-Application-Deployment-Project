@@ -1,16 +1,32 @@
 from typing import Literal, TypedDict
 
+type history = dict[int, str]
+type embedding_vector = list[float]
+
 
 class chats(TypedDict):
     role: Literal['user', 'system']
     content: str
     files: list[str]
 
-# current_chat: list[chats] = [
-#         {'role': 'user', 'content': 'Hello how are you.', 'files': ["test1.txt", "test2.txt", "test3.txt"]},
-#         {'role': 'system', 'content': 'I am doing great, do you have any questions.', 'files': []},
-#         {'role': 'user', 'content': 'pls let me pass on god.', 'files': ["plshelp.pdf"]},
-#         {'role': 'system', 'content': 'you are beyond help.', 'files': []},
-#     ]
 
-type history = dict[int, str]
+class DocumentChunk(TypedDict):
+    """A chunk of an uploaded file, ready to be stored in document_chunks."""
+    source_file: str
+    chunk_index: int
+    content: str
+    embedding: embedding_vector
+
+
+class RetrievedChunk(TypedDict):
+    """A chunk returned by the similarity search (no embedding needed anymore)."""
+    source_file: str
+    chunk_index: int
+    content: str
+    distance: float  # cosine distance: 0 = identical, 2 = opposite
+
+
+def embedding_to_pgvector(embedding: embedding_vector) -> str:
+    """Serialize an embedding into pgvector's text format, e.g. '[0.1,0.2,0.3]'.
+    Use together with a `%s::vector` cast in SQL."""
+    return "[" + ",".join(map(str, embedding)) + "]"

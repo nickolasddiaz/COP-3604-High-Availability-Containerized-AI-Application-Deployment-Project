@@ -1,15 +1,33 @@
-from abc import ABC, abstractmethod
-from typing import Literal
+from abc import ABC
+import tempfile
+from pathlib import Path
+from typing import Literal, Mapping
 from langchain.chat_models import BaseChatModel
-from langchain_core.messages import BaseMessage
 from langchain_openrouter import ChatOpenRouter
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
-from app.types import chats
 from langchain_core.embeddings import Embeddings
+from langchain_core.documents import Document
 from langchain_openai import OpenAIEmbeddings
 from langchain_ollama import OllamaEmbeddings
 import time
 from app.metrics import AI_REQUEST_DURATION
+from langchain_ollama import ChatOllama, OllamaEmbeddings
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+from werkzeug.datastructures import FileStorage
+from langchain_community.document_loaders import PyPDFLoader
+from werkzeug.utils import secure_filename
+from app.types import DocumentChunk, RetrievedChunk, chats, embedding_vector
+
+
+default_headers: Mapping[str, str] = {
+    "HTTP-Referer": "https://github.com/nickolasddiaz/COP-3604-High-Availability-Containerized-AI-Application-Deployment-Project",
+    "X-Title": "COP-3604 AI Tutor Project",
+}
+
+base_url="https://openrouter.ai/api/v1"
+
+CHUNK_SIZE = 1000      # characters per chunk
+CHUNK_OVERLAP = 150    # characters shared between neighbouring chunks
 
 chatNameTemplate = ChatPromptTemplate(
     [
@@ -55,11 +73,30 @@ mainPrompt = ChatPromptTemplate([
     Example system 4: "[Congratulate the student on their success]"
     '''),
     MessagesPlaceholder("history"),
-    ("human", "{user_input}"),
+    ("human", "{context}{user_input}"),
 ])
 
+def format_context(chunks: list[RetrievedChunk]) -> str:
+    """Turn the retrieved chunks into the text placed in front of the user's question."""
+    if not chunks:
+        return ""
+
+    excerpts = "\n\n".join(
+        f"[{i}] (source: {chunk['source_file']})\n{chunk['content']}"
+        for i, chunk in enumerate(chunks, start=1)
+    )
+    return (
+        "The following excerpts were retrieved from the user's uploaded documents. "
+        "Use them if they are relevant to the question and mention the source file name when you rely on them. "
+        "If they are not relevant, ignore them.\n\n"
+        f"<documents>\n{excerpts}\n</documents>\n\n"
+        "Question: "
+    )
+
 class AIProvider(ABC):
-    """Abstract base class for AI inference providers."""
+    """Abstract base class for AI inference providers.
+       Using both ChatModel and Embedding models
+    """
 
 
     def __init__(self, client: BaseChatModel, model_name: str = "unknown"):
@@ -67,12 +104,13 @@ class AIProvider(ABC):
         self._model_name = model_name
         self._chatNameChain = chatNameTemplate | self._client
         self._mainPromptChain = mainPrompt | self._client
-    
-    
-    @abstractmethod
-    def invoke(self, messages: list[BaseMessage]) -> str:
-        """Send a list of messages to the model and return the string response."""
-        pass
+
+        self._embed_client = embed_client
+        self.embed_model_name = embed_model_name
+        self._splitter = RecursiveCharacterTextSplitter(
+            chunk_size=CHUNK_SIZE,
+            chunk_overlap=CHUNK_OVERLAP,
+        )
 
     def generateNameofChat(self, prompt: str) -> str:
         response = self._chatNameChain.invoke({
@@ -82,9 +120,13 @@ class AIProvider(ABC):
             return str(response.get("content", "Homework Help"))
         return str(response.content)
 
-    def askQuestion(self, prompt: str, chat_history: list[chats] = []) -> str:
-        history: list[tuple[Literal["user", "system"], str]] = [
-            (chat["role"], chat["content"]) for chat in chat_history
+    def askQuestion(self, prompt: str, retrieved_chunks: list[RetrievedChunk], chat_history: list[chats]) -> str:
+        """Answer `prompt`, giving the model only the chunks that were retrieved for it."""
+        # The database stores assistant replies with role "system"; the model must see them as "ai",
+        # otherwise earlier answers would be treated as system instructions.
+        history: list[tuple[Literal["human", "ai"], str]] = [
+            ("human" if chat["role"] == "user" else "ai", chat["content"])
+            for chat in chat_history
         ]
         start = time.perf_counter()
         status = "success"
@@ -105,9 +147,9 @@ class AIProvider(ABC):
 
 
 class OpenRouterProvider(AIProvider):
-    """OpenRouter implementation using LangChain's ChatOpenRouter."""
+    """OpenRouter implementation using LangChain's ChatOpenRouter/OpenAIEmbeddings"""
     
-    def __init__(self, api_key: str, model_name: str):
+    def __init__(self, api_key: str, model_name: str, embed_model_name: str, dimensions: int):
         client = ChatOpenRouter(
             model=model_name,
             temperature=0.7,
@@ -126,7 +168,7 @@ class OpenRouterProvider(AIProvider):
 
 
 class LocalOllamaProvider(AIProvider):
-    """Local Ollama implementation using LangChain's ChatOllama or something else."""
+    """Local Ollama implementation using LangChain's ChatOllama/OllamaEmbeddings"""
     
     def __init__(self, model_name: str, base_url: str):
         # self.client = ChatOllama(
@@ -143,96 +185,21 @@ class LocalOllamaProvider(AIProvider):
 
 def get_ai_provider(app_config) -> AIProvider:
     """Factory function that returns the appropriate AI provider 
-    based on the LOCAL_AI_DEV toggle in configuration.
+    based on the LOCAL_AI_DEV toggle in the .env.
     """
 
     if app_config["LOCAL_AI_DEV"]:
         return LocalOllamaProvider(
             model_name=app_config["LOCAL_MODEL"],
-            base_url=app_config["LOCAL_MODEL_URL"]
+            base_url=app_config["LOCAL_MODEL_URL"],
+            embed_model_name=app_config["LOCAL_EMBED_MODEL"],
+            embed_base_url=app_config["LOCAL_EMBED_MODEL_URL"],
+            dimensions=app_config["EMBEDDING_DIM"],
         )
     else:
         return OpenRouterProvider(
             api_key=app_config["OPENROUTER_API_KEY"],
-            model_name=app_config["OPENROUTER_MODEL"]
-        )
-
-class EmbeddingProvider(ABC):
-    """Abstract base class for embedding providers, mirroring AIProvider."""
-
-    def __init__(self, client: Embeddings, model_name: str):
-        self._client = client
-        self.model_name = model_name
-
-    @abstractmethod
-    def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        """Generate embedding vectors for a batch of document chunks."""
-        pass
-
-    @abstractmethod
-    def embed_query(self, text: str) -> list[float]:
-        """Generate an embedding vector for a single user search query."""
-        pass
-
-
-class OpenRouterEmbeddingProvider(EmbeddingProvider):
-    """OpenRouter embeddings via OpenAI-compatible /api/v1/embeddings endpoint."""
-
-    def __init__(self, api_key: str, model_name: str, dimensions: int = 768):
-        client = OpenAIEmbeddings(
-            model=model_name,
-            api_key=api_key,  # type: ignore
-            base_url="https://openrouter.ai/api/v1",
-            dimensions=dimensions,
-            check_embedding_ctx_length=False,
-            default_headers={
-                "HTTP-Referer": "https://github.com/nickolasddiaz/COP-3604-High-Availability-Containerized-AI-Application-Deployment-Project",
-                "X-Title": "COP-3604 AI Tutor Project",
-            },
-        )
-        super().__init__(client, model_name)
-
-    def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        return self._client.embed_documents(texts)
-
-    def embed_query(self, text: str) -> list[float]:
-        return self._client.embed_query(text)
-
-
-class LocalOllamaEmbeddingProvider(EmbeddingProvider):
-    """Local CPU Ollama embeddings (e.g., nomic-embed-text)."""
-
-    def __init__(self, model_name: str, base_url: str):
-        client = OllamaEmbeddings(
-            model=model_name,
-            base_url=base_url,
-        )
-        super().__init__(client, model_name)
-
-    def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        return self._client.embed_documents(texts)
-
-    def embed_query(self, text: str) -> list[float]:
-        return self._client.embed_query(text)
-
-
-def get_embedding_provider(app_config: dict) -> EmbeddingProvider:
-    """Factory function mirroring get_ai_provider().
-    Toggles between OpenRouter (dev) and Local Ollama (production) via LOCAL_EMBED_DEV
-    (falls back to LOCAL_AI_DEV if LOCAL_EMBED_DEV is not set).
-    """
-    use_local = app_config.get("LOCAL_EMBED_DEV", app_config.get("LOCAL_AI_DEV", False))
-    if isinstance(use_local, str):
-        use_local = use_local.strip().lower() in ("1", "true", "yes")
-
-    if use_local:
-        return LocalOllamaEmbeddingProvider(
-            model_name=app_config.get("LOCAL_EMBED_MODEL", "nomic-embed-text"),
-            base_url=app_config.get("LOCAL_MODEL_URL", "http://ollama:11434"),
-        )
-    else:
-        return OpenRouterEmbeddingProvider(
-            api_key=app_config["OPENROUTER_API_KEY"],
-            model_name=app_config.get("OPENROUTER_EMBED_MODEL", "openai/text-embedding-3-small"),
-            dimensions=int(app_config.get("EMBEDDING_DIM", 768)),
+            model_name=app_config["OPENROUTER_MODEL"],
+            embed_model_name=app_config["OPENROUTER_EMBED_MODEL"],
+            dimensions=app_config["EMBEDDING_DIM"],
         )

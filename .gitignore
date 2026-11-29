@@ -1,9 +1,13 @@
 # personal project
-.vscode/
+# .vscode/
 .env
 openapi.json
 uv.lock
 .python-version
+.terraform.lock.hcl
+*.terraform
+*terraform.tfstate.backup
+*terraform.tfstate
 
 # from https://github.com/github/gitignore/blob/main/Python.gitignore
 # Byte-compiled / optimized / DLL files

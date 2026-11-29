@@ -40,7 +40,7 @@ setup_lvm_volume() {
 
     local LV_PATH="/dev/$VG_NAME/$LV_NAME"
     if ! lvs "$LV_PATH" &> /dev/null; then
-        lvcreate -l 100%FREE -n "$LV_NAME" "$VG_NAME"
+        lvcreate -l 90%FREE -n "$LV_NAME" "$VG_NAME"
     fi
 
     if ! blkid "$LV_PATH" | grep -q "TYPE=\"etx4\""; then
@@ -59,6 +59,9 @@ setup_lvm_volume() {
 
 setup_lvm_volume "/dev/disk/by-id/google-db-disk" "vg_db" "lv_db" "/data/db"
 setup_lvm_volume "/dev/disk/by-id/google-models-disk" "vg_models" "lv_models" "/models"
+if ! lvs /dev/vg_db/snap_db &>/dev/null; then
+    lvcreate -L 1G -s -n snap_db /dev/vg_db/lv_db
+fi
 
 APP_DIR="/opt/ai-tutor-app"
 REPO_URL="${repo_url}"
@@ -79,8 +82,13 @@ DB_PORT=5432
 DB_NAME=${db_name}
 DB_USER=${db_user}
 DB_PASSWORD=$DB_PASSWORD
-FLASK_SERVER_ADDRESS=flask-app:5000
-LOCAL_AI_DEV=True
+FLASK_SERVER_ADDRESS=flask-app:8000
+LOCAL_AI_DEV=true
+LOCAL_MODEL=llama3.2:1b
+LOCAL_MODEL_URL=http://ollama:11434
+LOCAL_EMBED_MODEL=nomic-embed-text
+LOCAL_EMBED_MODEL_URL=http://ollama:11434
+EMBEDDING_DIM=768
 EOF
 
 chmod 600 "$APP_DIR/.env"

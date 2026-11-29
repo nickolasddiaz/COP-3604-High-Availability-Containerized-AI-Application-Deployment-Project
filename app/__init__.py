@@ -1,8 +1,7 @@
 import sys
-from flask import Flask, jsonify, render_template
+from flask import Flask
 from flasgger import Swagger
 from config import DevelopmentConfig
-from werkzeug.exceptions import HTTPException
 import logging
 from app.metrics import init_metrics
 
