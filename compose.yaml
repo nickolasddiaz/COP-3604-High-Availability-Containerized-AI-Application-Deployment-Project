@@ -1,5 +1,5 @@
-# Define database service
 services:
+  # Define database service
   database:
     image: pgvector/pgvector:pg19-trixie # pinned PostgreSQL DB with pgvector
     container_name: rag-database
@@ -56,6 +56,7 @@ services:
         limits:
           cpus: "1.0"
           memory: 1G
+  
   nginx-proxy:
     build: nginx
     restart: unless-stopped
@@ -82,8 +83,31 @@ services:
           cpus: "1.0"
           memory: 512M
 
+  local-llm:
+    container_name: local-llm
+    build:
+      context: .
+      dockerfile: ./app/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "11434:11434"
+    networks:
+      - app_net
+    depends_on:
+      flask-app:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 4G
+
+
 volumes:
   rag_data:
+
 
 networks:
   app_net:
