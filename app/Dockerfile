@@ -13,18 +13,6 @@ RUN uv sync --no-install-project
 COPY . .
 RUN uv sync
 
-
-FROM python:3.13.18-slim
-
-WORKDIR /app
-
-COPY app.py .
-
-RUN pip install fastapi uvicorn requests
-
-CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "11434"]
-
-
 FROM python:3.13.18-slim AS runtime
 
 ENV PATH="/app/.venv/bin:$PATH" \

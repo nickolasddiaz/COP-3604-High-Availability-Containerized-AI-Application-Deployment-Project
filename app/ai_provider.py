@@ -8,9 +8,6 @@ from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.embeddings import Embeddings
 from langchain_core.documents import Document
 from langchain_openai import OpenAIEmbeddings
-from langchain_ollama import OllamaEmbeddings
-import time
-from app.metrics import AI_REQUEST_DURATION
 from langchain_ollama import ChatOllama, OllamaEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from werkzeug.datastructures import FileStorage
@@ -98,10 +95,8 @@ class AIProvider(ABC):
        Using both ChatModel and Embedding models
     """
 
-
-    def __init__(self, client: BaseChatModel, model_name: str = "unknown"):
-        self._client = client
-        self._model_name = model_name
+    def __init__(self, LLMclient: BaseChatModel, embed_client: Embeddings, embed_model_name: str):
+        self._client = LLMclient
         self._chatNameChain = chatNameTemplate | self._client
         self._mainPromptChain = mainPrompt | self._client
 
@@ -128,23 +123,76 @@ class AIProvider(ABC):
             ("human" if chat["role"] == "user" else "ai", chat["content"])
             for chat in chat_history
         ]
-        start = time.perf_counter()
-        status = "success"
-        try:
-            response = self._mainPromptChain.invoke({
-                "history": history,
-                "user_input": prompt,
-            })
-            return str(response.content)
-        except Exception:
-            status = "error"
-            raise
-        finally:
-            AI_REQUEST_DURATION.labels(model=self._model_name, 
-                                       status=status).observe(time.perf_counter() - start)
-              
-    
+        response = self._mainPromptChain.invoke({
+            "history": history,
+            "context": format_context(retrieved_chunks),
+            "user_input": prompt,
+        })
+        return str(response.content)
 
+    @staticmethod
+    def _load_txt_md_from_upload(file_storage: FileStorage, filename: str) -> list[Document]:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / filename
+            file_storage.save(str(path))
+            text = path.read_text(encoding="utf-8")
+        return [Document(page_content=text, metadata={"source": filename})]
+
+    @staticmethod
+    def _load_pdf_from_upload(file_storage: FileStorage, filename: str) -> list[Document]:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / filename
+            file_storage.save(str(path))
+            documents = PyPDFLoader(str(path)).load()
+        # PyPDFLoader sets source to the temp path, replace it with the real file name
+        for document in documents:
+            document.metadata["source"] = filename
+        return documents
+
+    def chunk_and_embed(self, files: list[FileStorage]) -> list[DocumentChunk]:
+        """Load the uploaded files, split them into chunks and embed every chunk.
+        The result is stored in the database; nothing here goes into a prompt."""
+        documents: list[Document] = []
+        for file_storage in files:
+            filename = secure_filename(file_storage.filename or "") or "upload"
+            suffix = Path(filename).suffix.lower()
+            if suffix == ".pdf":
+                documents.extend(self._load_pdf_from_upload(file_storage, filename))
+            elif suffix in {".txt", ".md"}:
+                documents.extend(self._load_txt_md_from_upload(file_storage, filename))
+            else:
+                raise ValueError("Only .pdf, .txt, and .md files are supported")
+
+        # PDFs can contain NUL characters, which Postgres TEXT columns reject
+        split_docs = [
+            doc for doc in self._splitter.split_documents(documents)
+            if doc.page_content.replace("\x00", "").strip()
+        ]
+        if not split_docs:
+            return []
+
+        texts = [doc.page_content.replace("\x00", "") for doc in split_docs]
+        vectors = self._embed_client.embed_documents(texts)
+
+        next_index: dict[str, int] = {}
+        chunks: list[DocumentChunk] = []
+        for doc, text, vector in zip(split_docs, texts, vectors):
+            source = str(doc.metadata["source"])
+            index = next_index.get(source, 0)
+            next_index[source] = index + 1
+            chunks.append({
+                "source_file": source,
+                "chunk_index": index,
+                "content": text,
+                "embedding": vector,
+            })
+        return chunks
+
+    def embed_query(self, text: str) -> embedding_vector:
+        """Embed the user's question so it can be compared against the stored chunks."""
+        return self._embed_client.embed_query(text)
+
+    
 
 class OpenRouterProvider(AIProvider):
     """OpenRouter implementation using LangChain's ChatOpenRouter/OpenAIEmbeddings"""
@@ -154,33 +202,34 @@ class OpenRouterProvider(AIProvider):
             model=model_name,
             temperature=0.7,
             api_key=api_key, # type: ignore
-            base_url="https://openrouter.ai/api/v1",
-            default_headers={
-                "HTTP-Referer": "https://github.com/nickolasddiaz/COP-3604-High-Availability-Containerized-AI-Application-Deployment-Project",
-                "X-Title": "COP-3604 AI Tutor Project"
-            }
+            base_url=base_url,
+            default_headers=default_headers
         )
-        super().__init__(client, model_name)
-
-    def invoke(self, messages: list[BaseMessage]) -> str:
-        response = self._client.invoke(messages)
-        return str(response.content)
+        embed_client = OpenAIEmbeddings(
+            model=embed_model_name,
+            api_key=api_key,  # type: ignore
+            base_url=base_url,
+            dimensions=dimensions,
+            check_embedding_ctx_length=False,
+            default_headers=default_headers,
+        )
+        super().__init__(client, embed_client, embed_model_name)
 
 
 class LocalOllamaProvider(AIProvider):
     """Local Ollama implementation using LangChain's ChatOllama/OllamaEmbeddings"""
     
-    def __init__(self, model_name: str, base_url: str):
-        # self.client = ChatOllama(
-        #     model=model_name,
-        #     base_url=base_url
-        # )
-        super().__init__("client", model_name) # type: ignore
-
-    def invoke(self, messages: list[BaseMessage]) -> str:
-        # response = self.client.invoke(messages)
-        # return str(response.content)
-        return ""
+    def __init__(self, model_name: str, base_url: str, embed_model_name: str, embed_base_url: str, dimensions: int):
+        client = ChatOllama(
+            model=model_name,
+            base_url=base_url
+        )
+        embed_client = OllamaEmbeddings(
+            model=embed_model_name,
+            base_url=embed_base_url,
+            dimensions=dimensions
+        )
+        super().__init__(client, embed_client, embed_model_name)
 
 
 def get_ai_provider(app_config) -> AIProvider:

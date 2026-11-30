@@ -269,7 +269,8 @@ erDiagram
 
 5. **Flask App Docker**
 
-    Run the entire app --build to prevent caching, port 8001
+    Run the entire app --build to prevent caching
+    flask port: 8001, prometheus port: 9090
 
     ```bash
     docker compose up -d flask-app --build
