@@ -1,5 +1,5 @@
 variable "project_id" {
-    description = "GCP project IF"
+    description = "GCP project ID"
     type = string
 }
 
