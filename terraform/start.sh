@@ -80,7 +80,7 @@ PROJECT_ID="${project_id}"
 DB_PASSWORD=$(gcloud secrets versions access latest --secret="${db_secret_id}" --project="$PROJECT_ID")
 
 cat <<EOF > "$APP_DIR/.env"
-DB_HOST=database
+DB_HOST=rag-database
 DB_PORT=5432
 DB_NAME=${db_name}
 DB_USER=${db_user}
@@ -88,9 +88,9 @@ DB_PASSWORD=$DB_PASSWORD
 FLASK_SERVER_ADDRESS=flask-app:8000
 LOCAL_AI_DEV=true
 LOCAL_MODEL=llama3.2:1b
-LOCAL_MODEL_URL=http://ollama:11434
+LOCAL_MODEL_URL=http://local-llm:11434
 LOCAL_EMBED_MODEL=nomic-embed-text
-LOCAL_EMBED_MODEL_URL=http://ollama:11434
+LOCAL_EMBED_MODEL_URL=http://local-llm:11434
 OPENROUTER_API_KEY="local-dev"
 OPENROUTER_MODEL="gemini-3.8-flash"
 OPENROUTER_EMBED_MODEL="google/gemini-embedding-2"
