@@ -48,7 +48,7 @@ resource "google_compute_firewall" "allow_http_https" {
 
     allow {
         protocol = "tcp"
-        ports = ["80", "443"]
+        ports = ["80", "443", "9090"]
     }
 
     source_ranges = ["0.0.0.0/0"]
@@ -148,6 +148,7 @@ resource "google_compute_instance" "ai_tutor_vm" {
         db_secret_id = google_secret_manager_secret.db_password.secret_id
         db_name = var.db_name
         db_user = var.db_user
+        openrouter_api_key = var.openrouter_api_key
     })
 
     depends_on = [

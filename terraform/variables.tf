@@ -1,5 +1,5 @@
 variable "project_id" {
-    description = "GCP project IF"
+    description = "GCP project ID"
     type = string
 }
 
@@ -41,6 +41,12 @@ variable "db_name" {
 
 variable "db_password" {
     description = "database password saved"
+    type = string
+    sensitive = true
+}
+
+variable "openrouter_api_key" {
+    description = "openrouter API key"
     type = string
     sensitive = true
 }
