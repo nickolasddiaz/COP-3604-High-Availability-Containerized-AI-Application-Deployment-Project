@@ -39,16 +39,18 @@ services:
     env_file:
       - .env
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=5)\""]
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)\""]
       interval: 10s
       timeout: 5s
       retries: 5
     ports:
-      - "8001:8001"
+      - "8001:8000"
     networks:
       - app_net
       - backend_net
     depends_on:
+      prometheus:
+        condition: service_healthy
       database:
         condition: service_healthy
     deploy:
@@ -64,7 +66,7 @@ services:
     volumes:
       - ./nginx/default.conf:/tmp/default.conf
     environment:
-      - FLASK_SERVER_ADDR=flask-app:8001
+      - FLASK_SERVER_ADDR=flask-app:8000
     ports:
       - "80:80"
     networks:
@@ -104,29 +106,29 @@ services:
           cpus: "1.0"
           memory: 1G
 
-node-exporter:
-    image: prom/node-exporter:v1.13.1
-    container_name: node-exporter
-    restart: unless-stopped
-    command:
-      - "--path.procfs=/host/proc"
-      - "--path.sysfs=/host/sys"
-      - "--path.rootfs=/rootfs"
-      - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)"
-    volumes:
-      - /proc:/host/proc:ro
-      - /sys:/host/sys:ro
-      - /:/rootfs:ro,rslave
-    networks:
-      - monitoring_net
-    deploy:
-      resources:
-        limits:
-          cpus: "0.25"
-          memory: 128M
+  node-exporter:
+      image: prom/node-exporter:v1.13.1
+      container_name: node-exporter
+      restart: unless-stopped
+      command:
+        - "--path.procfs=/host/proc"
+        - "--path.sysfs=/host/sys"
+        - "--path.rootfs=/rootfs"
+        - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)"
+      volumes:
+        - /proc:/host/proc:ro
+        - /sys:/host/sys:ro
+        - /:/rootfs:ro
+      networks:
+        - monitoring_net
+      deploy:
+        resources:
+          limits:
+            cpus: "0.25"
+            memory: 128M
 
   cadvisor:
-    image: gcr.io/cadvisor/cadvisor:v0.61.1
+    image: ghcr.io/google/cadvisor:v0.61.1
     container_name: cadvisor
     restart: unless-stopped
     privileged: true
@@ -216,6 +218,6 @@ networks:
     driver: bridge
   backend_net:
     driver: bridge
-    internal: true
+    # internal: true
   monitoring_net:
     driver: bridge

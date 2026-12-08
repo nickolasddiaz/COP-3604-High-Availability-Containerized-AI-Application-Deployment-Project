@@ -1,12 +1,14 @@
 #!/bin/bash
 set -euo pipefail
+export PATH="$PATH:/sbin:/usr/sbin"
 
 exec > >(tee -a /var/log/startup-script.log) 2>&1
 echo "Starting idempotent VM setup"
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
-apt-get install -y ca-certificates curl gnupg lvm2 git
+apt-get install -y ca-certificates curl gnupg lvm2 e2fsprogs git
+ln -sf /usr/sbin/mkfs.ext4 /usr/bin/mkfs.ext4
 
 if ! command -v docker &> /dev/null; then
     install -m 0755 -d /etc/apt/keyrings
@@ -42,9 +44,10 @@ setup_lvm_volume() {
     if ! lvs "$LV_PATH" &> /dev/null; then
         lvcreate -l 90%FREE -n "$LV_NAME" "$VG_NAME"
     fi
+    vgchange -ay "$VG_NAME"
 
-    if ! blkid "$LV_PATH" | grep -q "TYPE=\"etx4\""; then
-        mkfs.etx4 -F "$LV_PATH"
+    if ! blkid "$LV_PATH" | grep -q "TYPE=\"ext4\""; then
+        mkfs.ext4 -F "$LV_PATH"
     fi
 
     mkdir -p "$MOUNT_POINT"
@@ -85,9 +88,13 @@ DB_PASSWORD=$DB_PASSWORD
 FLASK_SERVER_ADDRESS=flask-app:8000
 LOCAL_AI_DEV=true
 LOCAL_MODEL=llama3.2:1b
-LOCAL_MODEL_URL=http://ollama:11434
+LOCAL_MODEL_URL=http://local-llm:11434
 LOCAL_EMBED_MODEL=nomic-embed-text
-LOCAL_EMBED_MODEL_URL=http://ollama:11434
+LOCAL_EMBED_MODEL_URL=http://local-llm:11434
+OPENROUTER_API_KEY="${openrouter_api_key}"
+OPENROUTER_MODEL="gemini-3.8-flash"
+OPENROUTER_EMBED_MODEL="google/gemini-embedding-2"
+PYTHONWARNINGS="ignore:Core Pydantic V1 functionality isn't compatible:UserWarning"
 EMBEDDING_DIM=768
 EOF
 
