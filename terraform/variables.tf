@@ -44,3 +44,9 @@ variable "db_password" {
     type = string
     sensitive = true
 }
+
+variable "openrouter_api_key" {
+    description = "openrouter API key"
+    type = string
+    sensitive = true
+}
