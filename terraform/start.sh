@@ -76,7 +76,7 @@ fi
 PROJECT_ID="${project_id}"
 DB_PASSWORD=$(gcloud secrets versions access latest --secret="${db_secret_id}" --project="$PROJECT_ID")
 
-cat <<EOF > "$APP_DIR/.env"
+cat <<EOF > "$APP_DIR/env"
 DB_HOST=database
 DB_PORT=5432
 DB_NAME=${db_name}
@@ -91,7 +91,7 @@ LOCAL_EMBED_MODEL_URL=http://ollama:11434
 EMBEDDING_DIM=768
 EOF
 
-chmod 600 "$APP_DIR/.env"
+chmod 600 "$APP_DIR/env"
 
 cd "$APP_DIR"
 docker compose up -d --build
