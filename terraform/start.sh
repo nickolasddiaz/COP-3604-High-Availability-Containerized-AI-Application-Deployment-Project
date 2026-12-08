@@ -80,7 +80,7 @@ PROJECT_ID="${project_id}"
 DB_PASSWORD=$(gcloud secrets versions access latest --secret="${db_secret_id}" --project="$PROJECT_ID")
 
 cat <<EOF > "$APP_DIR/.env"
-DB_HOST=rag-database
+DB_HOST=database
 DB_PORT=5432
 DB_NAME=${db_name}
 DB_USER=${db_user}
@@ -91,7 +91,7 @@ LOCAL_MODEL=llama3.2:1b
 LOCAL_MODEL_URL=http://local-llm:11434
 LOCAL_EMBED_MODEL=nomic-embed-text
 LOCAL_EMBED_MODEL_URL=http://local-llm:11434
-OPENROUTER_API_KEY="local-dev"
+OPENROUTER_API_KEY="${openrouter_api_key}"
 OPENROUTER_MODEL="gemini-3.8-flash"
 OPENROUTER_EMBED_MODEL="google/gemini-embedding-2"
 PYTHONWARNINGS="ignore:Core Pydantic V1 functionality isn't compatible:UserWarning"
