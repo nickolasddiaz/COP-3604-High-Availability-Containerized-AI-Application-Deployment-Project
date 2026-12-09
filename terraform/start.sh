@@ -103,5 +103,5 @@ EOF
 chmod 600 "$APP_DIR/.env"
 
 cd "$APP_DIR"
-docker compose up -d --build
+docker compose up -d --build --scale flask-app=3
 echo "Startup Completed"
