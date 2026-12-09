@@ -2,6 +2,12 @@
 
 This a group project from Fall 2026 COP3604 – System Administration using UNIX at Florida Polytechnic University taught by professor Christian Navarro
 
+[Rubric](https://github.com/nickolasddiaz/COP-3604-High-Availability-Containerized-AI-Application-Deployment-Project/blob/main/Highly%20Available%20AI%20Infrastructure%20on%20GCP-Containerized%20RAG%20Deployment.pdf)
+
+[Report](https://github.com/nickolasddiaz/COP-3604-High-Availability-Containerized-AI-Application-Deployment-Project/blob/main/Report%20Highly%20Available%20AI%20Infrastructure%20on%20GCP-Containerized%20RAG%20Deployment.pdf)
+
+[Video](https://github.com/nickolasddiaz/COP-3604-High-Availability-Containerized-AI-Application-Deployment-Project/blob/main/aiTutorVideo.mp4)
+
 ## Objective
 
 The primary objective of this team-based project is to architect, implement, and deploy a highly available, AI-enabled application on Google Cloud Platform (GCP) using Docker containers. The project demonstrates key system administration principles and practices applied to modern AI infrastructure, including self-hosted large language model (LLM) inference on CPU and retrievalaugmented generation (RAG).
@@ -298,19 +304,19 @@ erDiagram
 
 7. **Terraform**
 
-  Useful commands
+    Useful commands
 
-  ```bash
-    gcloud auth application-default login
-    gcloud config set project PROJECT_ID
-    terraform -chdir=terraform init    # downloads the necessary plugins
-    terraform -chdir=terraform plan    # previews infrastructure changes without modifying real resources
-    terraform -chdir=terraform graph   # Generate a Graphviz graph of the steps in an operation
-    terraform -chdir=terraform apply   # executes the changes
-    terraform -chdir=terraform destroy # tears down everything
-    terraform -chdir=terraform console # interactive console
-    terraform -chdir=terraform refresh # updates the state of your infrastructure 
-  ```
+    ```bash
+      gcloud auth application-default login
+      gcloud config set project PROJECT_ID
+      terraform -chdir=terraform init    # downloads the necessary plugins
+      terraform -chdir=terraform plan    # previews infrastructure changes without modifying real resources
+      terraform -chdir=terraform graph   # Generate a Graphviz graph of the steps in an operation
+      terraform -chdir=terraform apply   # executes the changes
+      terraform -chdir=terraform destroy # tears down everything
+      terraform -chdir=terraform console # interactive console
+      terraform -chdir=terraform refresh # updates the state of your infrastructure 
+    ```
 
 ## Contributers
 
