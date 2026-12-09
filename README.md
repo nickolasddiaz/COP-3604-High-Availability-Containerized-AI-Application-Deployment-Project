@@ -6,7 +6,11 @@ This a group project from Fall 2026 COP3604 – System Administration using UNIX
 
 [Report](https://github.com/nickolasddiaz/COP-3604-High-Availability-Containerized-AI-Application-Deployment-Project/blob/main/Report%20Highly%20Available%20AI%20Infrastructure%20on%20GCP-Containerized%20RAG%20Deployment.pdf)
 
-[Video](https://github.com/nickolasddiaz/COP-3604-High-Availability-Containerized-AI-Application-Deployment-Project/blob/main/aiTutorVideo.mp4)
+
+
+https://github.com/user-attachments/assets/f6ca3310-c9b7-4c4e-88fc-0da8fdad39eb
+
+
 
 ## Objective
 
