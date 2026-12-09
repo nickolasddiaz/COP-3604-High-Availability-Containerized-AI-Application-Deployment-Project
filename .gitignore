@@ -1,6 +1,7 @@
 # personal project
 # .vscode/
 .env
+env
 openapi.json
 uv.lock
 .python-version
